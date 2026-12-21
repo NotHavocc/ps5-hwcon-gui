@@ -1,6 +1,7 @@
 import asyncio
 import configparser
 import errno
+import fcntl
 import glob
 import gzip
 import io
@@ -634,6 +635,34 @@ async def _fan_interface():
     if os.path.exists(FAN_TARGET_PATH):
         return "target"
     return None
+
+
+# SVI2 telemetry, same registers and voltage formula as zenpower. The 1 A per step
+# current scale is not verified on the PS5, so treat the watts as estimates.
+SMN_PCI_CONFIG = f"{SYSFS_ROOT}/sys/bus/pci/devices/0000:00:00.0/config"
+SMN_LOCK_PATH = "/run/ps5-smn.lock"
+SMN_INDEX = 0xB8
+SMN_DATA = 0xBC
+POWER_RAILS = {"cpu": 0x5A010, "gpu": 0x5A00C}
+
+
+def _read_power_sync():
+    rails = {}
+    with open(SMN_LOCK_PATH, "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        fd = os.open(SMN_PCI_CONFIG, os.O_RDWR)
+        try:
+            for name, register in POWER_RAILS.items():
+                os.pwrite(fd, register.to_bytes(4, "little"), SMN_INDEX)
+                raw = int.from_bytes(os.pread(fd, 4, SMN_DATA), "little")
+                if raw in (0, 0xFFFFFFFF):
+                    continue
+                volts = 1.55 - ((raw >> 16) & 0xFF) * 0.00625
+                amps = raw & 0xFF
+                rails[name] = {"volts": volts, "amps": amps, "watts": round(volts * amps, 1)}
+        finally:
+            os.close(fd)
+    return rails
 
 
 def _cpu_temperature(sensors):
@@ -3550,10 +3579,12 @@ class Backend:
         load, core_loads = _cpu_load(self._cpu_times, times) if ok_times else (None, [])
         if ok_times:
             self._cpu_times = times
+        ok_power, power = await _guarded_io("Reading power", SMN_PCI_CONFIG, _read_power_sync)
         fan_hwmon = fan["fan"] or {}
         return _ok(
             "Telemetry read",
             {
+                "power": power if ok_power else {},
                 "time": time.time(),
                 "sensors": fan["sensors"],
                 "fan_pwm": fan_hwmon.get("pwm"),

@@ -40,6 +40,13 @@ class CoreBar(QWidget):
         self.setToolTip(f"{percent:.0f}%")
 
 
+def _power(sample, rail):
+    reading = (sample.get("power") or {}).get(rail)
+    if reading is None:
+        return "Unknown"
+    return f"~{reading['watts']:.0f} W ({reading['volts']:.2f} V)"
+
+
 def _usage(used, total):
     if used is None or not total:
         return "Unknown"
@@ -69,6 +76,7 @@ class DashboardPage(Page):
         self.cpu_clock = cpu.add(InfoRow("Clock"))
         self.cpu_governor = cpu.add(InfoRow("Governor"))
         self.cpu_load = cpu.add(InfoRow("Load"))
+        self.cpu_power = cpu.add(InfoRow("Power"))
         self.cores_grid = QGridLayout()
         self.cores_grid.setHorizontalSpacing(12)
         self.cores_grid.setVerticalSpacing(4)
@@ -79,6 +87,7 @@ class DashboardPage(Page):
         self.gpu_clock = gpu.add(InfoRow("Clock"))
         self.gpu_governor = gpu.add(InfoRow("Governor"))
         self.gpu_busy = gpu.add(InfoRow("Busy"))
+        self.gpu_power = gpu.add(InfoRow("Power"))
         self.vram = gpu.add(InfoRow("VRAM"))
 
         fan = Card("Fan")
@@ -105,6 +114,8 @@ class DashboardPage(Page):
         self.render_temps(sample["sensors"])
         self.render_cpu(sample)
         self.render_gpu(sample)
+        self.cpu_power.set(_power(sample, "cpu"))
+        self.gpu_power.set(_power(sample, "gpu"))
         pwm = sample["fan_pwm"]
         self.fan_speed.set(f"{pwm_to_percent(pwm)}%" if pwm is not None else "Unknown")
         mode = sample["fan_mode"]

@@ -14,6 +14,8 @@ METRIC_NAMES = {
     "gpu_mhz": "GPU Clock (MHz)",
     "cpu_load": "CPU Load (%)",
     "gpu_busy": "GPU Busy (%)",
+    "cpu_watts": "CPU Power (W, estimate)",
+    "gpu_watts": "GPU Power (W, estimate)",
     "fan": "Fan Speed (%)",
     "ram": "RAM Used (%)",
     "swap": "Swap Used (%)",
@@ -38,7 +40,10 @@ def metrics(sample):
     memory = sample["memory"] or {}
     ram_total, ram_free = memory.get("ram_total"), memory.get("ram_available")
     swap_total, swap_free = memory.get("swap_total"), memory.get("swap_free")
+    power = sample.get("power") or {}
     values.update(
+        cpu_watts=power.get("cpu", {}).get("watts"),
+        gpu_watts=power.get("gpu", {}).get("watts"),
         cpu_mhz=cpu.get("freq_avg_mhz"),
         gpu_mhz=gpu.get("freq_mhz") or (0 if gpu else None),
         cpu_load=sample["cpu_load"],
