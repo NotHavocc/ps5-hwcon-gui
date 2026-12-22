@@ -3,7 +3,9 @@ import re
 import subprocess
 import sys
 
-from PyQt6.QtCore import QSettings, QSize, Qt, QTimer, QUrl
+import threading
+
+from PyQt6.QtCore import QObject, QSettings, QSize, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QDesktopServices, QIcon, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
@@ -36,6 +38,7 @@ from .pages.memory import MemoryPage
 from .pages.performance import PerformancePage
 from .telemetry import Telemetry
 from .tray import ICON_PATH, TRAY_WAIT_MS, create_tray
+from .selfupdate import can_self_update, install_release, restart
 from .updates import CHECK_INTERVAL_MS, UpdateChecker
 from .widgets import (
     ACCENT_COLORS,
@@ -418,9 +421,28 @@ def console_summary(console):
     return found
 
 
+class SelfUpdate(QObject):
+    """Runs install_release() off the GUI thread; finished carries None or an error text."""
+
+    progress = pyqtSignal(str)
+    finished = pyqtSignal(object)
+
+    def start(self, tag):
+        def work():
+            try:
+                install_release(tag, self.progress.emit)
+                self.finished.emit(None)
+            except Exception as exc:
+                self.finished.emit(str(exc) or exc.__class__.__name__)
+
+        threading.Thread(target=work, name="ps5hw-selfupdate", daemon=True).start()
+
+
 class UpdateDialog(QDialog):
     def __init__(self, release, parent=None):
         super().__init__(parent)
+        self.release = release
+        self.busy = False
         newer = release["newer"]
         self.setWindowTitle("Update Available" if newer else "Latest Release")
         self.resize(540, 440)
@@ -441,17 +463,53 @@ class UpdateDialog(QDialog):
         text = re.sub(r"(?<![<(])(https?://\S+)", r"<\1>", release["changelog"])
         changelog.setMarkdown(text or "No changelog was published for this release.")
         layout.addWidget(changelog, 1)
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        self.status.hide()
+        layout.addWidget(self.status)
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        close_button = QPushButton("Close")
-        close_button.setObjectName("cancelBtn")
-        close_button.clicked.connect(self.reject)
-        open_button = QPushButton("Open Release Page")
-        open_button.clicked.connect(lambda: (open_url(release["url"]), self.accept()))
-        open_button.setDefault(True)
-        buttons.addWidget(close_button)
-        buttons.addWidget(open_button)
+        self.close_button = QPushButton("Close")
+        self.close_button.setObjectName("cancelBtn")
+        self.close_button.clicked.connect(self.reject)
+        self.open_button = QPushButton("Open Release Page")
+        self.open_button.clicked.connect(lambda: (open_url(release["url"]), self.accept()))
+        buttons.addWidget(self.close_button)
+        buttons.addWidget(self.open_button)
+        self.update_button = None
+        if newer and can_self_update():
+            self.update_button = QPushButton("Update Now")
+            self.update_button.clicked.connect(self.start_update)
+            self.update_button.setDefault(True)
+            buttons.addWidget(self.update_button)
+        else:
+            self.open_button.setDefault(True)
         layout.addLayout(buttons)
+
+    def start_update(self):
+        self.busy = True
+        for button in (self.close_button, self.open_button, self.update_button):
+            button.setEnabled(False)
+        self.status.show()
+        self.status.setText("Starting…")
+        self.runner = SelfUpdate(self)
+        self.runner.progress.connect(self.status.setText)
+        self.runner.finished.connect(self.update_finished)
+        self.runner.start(self.release["tag"])
+
+    def update_finished(self, error):
+        self.busy = False
+        if error:
+            self.status.setText(f"Update failed, nothing was changed:\n{error}")
+            for button in (self.close_button, self.open_button, self.update_button):
+                button.setEnabled(True)
+            return
+        self.status.setText(f"Updated to {self.release['name']}. Restarting…")
+        QTimer.singleShot(800, restart)
+
+    def reject(self):
+        if not self.busy:
+            super().reject()
 
 
 class AboutPage(QWidget):
@@ -497,6 +555,11 @@ class AboutPage(QWidget):
         self.update_button.setObjectName("small")
         self.update_button.clicked.connect(self.check_updates)
         actions.addWidget(self.update_button)
+        self.install_button = QPushButton("Update Now")
+        self.install_button.setObjectName("small")
+        self.install_button.clicked.connect(self.install_update)
+        self.install_button.hide()
+        actions.addWidget(self.install_button)
         self.links = []
         for text, url in self.LINKS:
             link = QLabel()
@@ -587,6 +650,27 @@ class AboutPage(QWidget):
     def show_release(self):
         UpdateDialog(self.release, self.window()).exec()
 
+    def install_update(self):
+        if self.release is None:
+            return
+        self.update_button.setEnabled(False)
+        self.install_button.setEnabled(False)
+        self.runner = SelfUpdate(self)
+        self.runner.progress.connect(self.install_button.setText)
+        self.runner.finished.connect(self._install_finished)
+        self.runner.start(self.release["tag"])
+
+    def _install_finished(self, error):
+        if error:
+            self.update_button.setEnabled(True)
+            self.install_button.setEnabled(True)
+            self.install_button.setText("Update Now")
+            self.notify({"success": False, "error": f"Update failed, nothing was changed: {error}"})
+            return
+        self.install_button.setText("Restarting…")
+        self.notify({"success": True, "message": f"Updated to {self.release['name']}. Restarting…"})
+        QTimer.singleShot(800, restart)
+
     def set_release(self, result, manual):
         self.update_button.setEnabled(True)
         if not result["success"]:
@@ -598,6 +682,7 @@ class AboutPage(QWidget):
         name = self.release["name"]
         newer = self.release["newer"]
         self.update_button.setText(f"View {name} Changelog" if newer else "Check for Updates")
+        self.install_button.setVisible(bool(newer) and can_self_update())
         if not manual:
             return
         if newer is False:
