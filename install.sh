@@ -194,7 +194,7 @@ if ! qt_error="$(sudo env QT_QPA_PLATFORM=offscreen "$PREFIX/.venv/bin/python" -
   die "Qt could not start. A system graphics library is probably missing (see the error above)."
 fi
 ok "Qt works"
-has_xcb_cursor() { ldconfig -p 2>/dev/null | grep -q 'libxcb-cursor\.so\.0'; }
+has_xcb_cursor() { ldconfig -p 2>/dev/null | grep 'libxcb-cursor\.so\.0' >/dev/null; }
 PATH="$PATH:/sbin:/usr/sbin"
 if command -v ldconfig >/dev/null && ! has_xcb_cursor; then
   step "Installing libxcb-cursor (Qt needs it in X11 sessions)"
