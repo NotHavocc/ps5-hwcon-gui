@@ -15,6 +15,7 @@ TEMP_SERIES = [(label, f"temp:{label}") for label in ("CPU", "SoC", "GPU", "GPU 
 CHARTS = (
     ("Temperatures", lambda v: f"{v:.0f} °C", None, TEMP_SERIES),
     ("Clocks", lambda v: f"{v / 1000:.1f} GHz", None, [("CPU", "cpu_mhz"), ("GPU", "gpu_mhz")]),
+    ("Power (estimate)", lambda v: f"{v:.0f} W", None, [("CPU", "cpu_watts"), ("GPU", "gpu_watts")]),
     ("Load", lambda v: f"{v:.0f}%", (0, 100), [("CPU", "cpu_load"), ("GPU", "gpu_busy")]),
     ("Fan Speed", lambda v: f"{v:.0f}%", (0, 100), [("Fan", "fan")]),
     ("Memory", lambda v: f"{v:.0f}%", (0, 100), [("RAM", "ram"), ("Swap", "swap"), ("VRAM", "vram")]),
