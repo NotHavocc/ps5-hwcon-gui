@@ -88,13 +88,19 @@ each have a switch at the top for their two pages. Hover an option to see what i
 
 ### Dashboard
 
-- **Now**: everything at a glance: every temperature sensor, CPU clock, governor and load with a bar per
-  core, GPU clock, governor, busy % and VRAM use, fan speed and mode, and RAM and swap use.
-- **History**: charts of temperatures, CPU and GPU clocks, CPU and GPU load, fan speed and memory use over the
-  last 1, 5 or 10 minutes. Hover a chart to read the values at any moment.
+- **Now**: everything at a glance: every temperature sensor, CPU clock, governor, load with a bar per
+  core and estimated power (`~12 W (1.09 V)`), GPU clock, governor, busy %, VRAM use and estimated
+  power, fan speed and mode, and RAM and swap use.
+- **History**: charts of temperatures, CPU and GPU clocks, CPU and GPU load, estimated power, fan
+  speed and memory use over the last 1, 5 or 10 minutes. Hover a chart to read the values at any
+  moment.
 - Sampled every 2 s, and kept while the window is hidden in the tray, so you can check what
   happened during a game.
-- **Export CSV** saves the whole 10-minute history to a spreadsheet-friendly file.
+- **Export CSV** saves the whole 10-minute history to a spreadsheet-friendly file, including
+  `cpu_watts` and `gpu_watts`.
+- **Power readings**: read-only SVI2 telemetry over SMN (PCI `00:00.0`, serialized with `flock` on
+  `/run/ps5-smn.lock`). Voltage uses the zenpower formula; current assumes 1 A per step (unverified
+  on the PS5), so watt values are shown as estimates.
 
 ### Fan
 
