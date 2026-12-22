@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/NotHavocc/ps5-hwcon-gui/main/instal
 
 From a copy of this repo, `./install.sh` does the same without downloading anything.
 
-Run the same command again to update. Your settings are kept. To uninstall:
+To update, click **Update Now** in About (next to the changelog button, or in the changelog window) when a new release is out, or run the same command again. Your settings are kept. To uninstall:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/NotHavocc/ps5-hwcon-gui/main/install.sh | bash -s -- --uninstall
